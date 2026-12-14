@@ -1,0 +1,24 @@
+{
+  "compilerOptions": {
+    "target": "ES2022",
+    "module": "NodeNext",
+    "moduleResolution": "NodeNext",
+    "declaration": true,
+    "declarationMap": true,
+    "sourceMap": true,
+    "composite": true,
+    "strict": true,
+    "esModuleInterop": true,
+    "skipLibCheck": true,
+    "forceConsistentCasingInFileNames": true,
+    "typeRoots": [
+      "./node_modules/@types"
+    ],
+    "types": ["chrome"],
+    "paths": {
+      "@context-bridge/core": ["./packages/core/src/index.ts"],
+      "@context-bridge/core/*.js": ["./packages/core/src/*.ts"],
+      "@context-bridge/core/*": ["./packages/core/src/*"]
+    }
+  }
+}

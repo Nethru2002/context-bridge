@@ -1,0 +1,175 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <style>
+    :root {
+      --bg: #090d16;
+      --surface: #131b2e;
+      --border: #232f48;
+      --accent: #3b82f6;
+      --text: #f8fafc;
+      --text-muted: #94a3b8;
+    }
+    body {
+      margin: 0;
+      padding: 16px;
+      width: 380px;
+      background: var(--bg);
+      color: var(--text);
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+      box-sizing: border-box;
+    }
+    .header {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      border-bottom: 1px solid var(--border);
+      padding-bottom: 12px;
+      margin-bottom: 12px;
+    }
+    .title {
+      font-size: 14px;
+      font-weight: 700;
+      letter-spacing: 0.5px;
+      text-transform: uppercase;
+      color: var(--accent);
+    }
+    .tab-nav {
+      display: flex;
+      gap: 8px;
+      margin-bottom: 10px;
+    }
+    .tab-btn {
+      flex: 1;
+      padding: 8px;
+      background: var(--surface);
+      border: 1px solid var(--border);
+      color: var(--text-muted);
+      cursor: pointer;
+      border-radius: 4px;
+      font-size: 12px;
+      font-weight: 600;
+    }
+    .tab-btn.active {
+      background: var(--accent);
+      color: #fff;
+      border-color: var(--accent);
+    }
+    .mode-bar {
+      display: flex;
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 4px;
+      padding: 2px;
+      margin-bottom: 12px;
+      gap: 2px;
+    }
+    .mode-btn {
+      flex: 1;
+      padding: 6px;
+      border: none;
+      background: transparent;
+      color: var(--text-muted);
+      cursor: pointer;
+      font-size: 11px;
+      font-weight: 600;
+      border-radius: 3px;
+    }
+    .mode-btn.active {
+      background: #1e293b;
+      color: #38bdf8;
+    }
+    .panel {
+      display: none;
+    }
+    .panel.active {
+      display: block;
+    }
+    textarea {
+      width: 100%;
+      height: 120px;
+      background: var(--surface);
+      border: 1px solid var(--border);
+      color: var(--text);
+      border-radius: 4px;
+      padding: 8px;
+      box-sizing: border-box;
+      font-family: monospace;
+      font-size: 11px;
+      resize: none;
+      margin-bottom: 12px;
+    }
+    .btn {
+      width: 100%;
+      padding: 10px;
+      border-radius: 4px;
+      border: none;
+      background: var(--accent);
+      color: white;
+      font-weight: 600;
+      font-size: 12px;
+      cursor: pointer;
+      margin-bottom: 8px;
+    }
+    .targets {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 6px;
+      margin-top: 8px;
+    }
+    .target-btn {
+      padding: 8px;
+      background: var(--surface);
+      border: 1px solid var(--border);
+      color: var(--text);
+      font-size: 11px;
+      cursor: pointer;
+      border-radius: 4px;
+    }
+    .target-btn:hover {
+      border-color: var(--accent);
+    }
+  </style>
+</head>
+<body>
+  <div class="header">
+    <span class="title">OmniContext Bridge</span>
+    <span id="engine-status" style="font-size: 10px; color: var(--text-muted);">READY</span>
+  </div>
+
+  <div class="mode-bar">
+    <button class="mode-btn active" id="mode-smart">Smart Handover</button>
+    <button class="mode-btn" id="mode-full">Full Transcript</button>
+  </div>
+
+  <div class="tab-nav">
+    <button class="tab-btn active" id="nav-dom">Auto Scraper</button>
+    <button class="tab-btn" id="nav-clip">Clipboard Raw</button>
+  </div>
+
+  <div id="panel-dom" class="panel active">
+    <button class="btn" id="btn-scrape">Extract Active Tab State</button>
+  </div>
+
+  <div id="panel-clip" class="panel">
+    <textarea id="raw-clipboard-input" placeholder="Paste full chat export or conversation log here..."></textarea>
+    <button class="btn" id="btn-parse-clipboard">Synthesize Clipboard Context</button>
+  </div>
+
+  <div id="output-container" style="display: none; margin-top: 12px;">
+    <textarea id="synthesized-output" readonly></textarea>
+    <button class="btn" id="btn-copy-output" style="background: #10b981;">Copy Handover Card</button>
+    
+    <div style="font-size: 11px; color: var(--text-muted); margin-top: 8px;">Direct Migrate To:</div>
+    <div class="targets">
+      <button class="target-btn" data-url="https://chatgpt.com">ChatGPT</button>
+      <button class="target-btn" data-url="https://claude.ai/new">Claude</button>
+      <button class="target-btn" data-url="https://gemini.google.com/app">Gemini</button>
+      <button class="target-btn" data-url="https://chat.deepseek.com">DeepSeek</button>
+    </div>
+  </div>
+
+  <script src="popup.js"></script>
+</body>
+</html>

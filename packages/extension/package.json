@@ -1,0 +1,14 @@
+{
+  "name": "@context-bridge/extension",
+  "version": "1.0.0",
+  "type": "module",
+  "scripts": {
+    "build": "tsc"
+  },
+  "dependencies": {
+    "@context-bridge/core": "*"
+  },
+  "devDependencies": {
+    "@types/chrome": "^0.0.268"
+  }
+}
