@@ -3,12 +3,16 @@ import { ChatGPTAdapter } from "./adapters/chatgpt.js";
 import { ClaudeAdapter } from "./adapters/claude.js";
 import { GeminiAdapter } from "./adapters/gemini.js";
 import { DeepSeekAdapter } from "./adapters/deepseek.js";
+import { GrokAdapter } from "./adapters/grok.js";
+import { MistralAdapter } from "./adapters/mistral.js";
 
 const adapters: PlatformAdapter[] = [
   new ChatGPTAdapter(),
   new ClaudeAdapter(),
   new GeminiAdapter(),
-  new DeepSeekAdapter()
+  new DeepSeekAdapter(),
+  new GrokAdapter(),
+  new MistralAdapter()
 ];
 
 function resolveAdapter(): PlatformAdapter | null {

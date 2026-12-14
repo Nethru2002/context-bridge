@@ -6,7 +6,7 @@ export class ConversationParser {
 
   public static sanitizeContent(text: string): string {
     return text
-      .replace(/Claude responded:\s*/gi, "")
+      .replace(/\b(Gemini said|You said|ChatGPT said|Claude responded:?)\b\s*/gi, "")
       .replace(/[\uE000-\uF8FF]/g, "")
       .replace(/\d+\s*(hours?|minutes?|days?|seconds?)\s*ago.*$/gim, "")
       .replace(/\b\d{1,2}:\d{2}\s*(AM|PM)\b/gi, "")

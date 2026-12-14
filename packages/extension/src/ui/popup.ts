@@ -67,6 +67,15 @@ function renderCurrentState() {
   engineStatus.textContent = currentMode === "smart" ? "SMART READY" : "TRANSCRIPT READY";
 }
 
+function processScrapeResponse(response: { success: boolean; messages?: ChatMessage[]; error?: string } | undefined) {
+  if (!response?.success || !response.messages || response.messages.length === 0) {
+    engineStatus.textContent = response?.error || "ERR: NO MESSAGES FOUND";
+    return;
+  }
+  cachedMessages = response.messages;
+  renderCurrentState();
+}
+
 btnScrape.addEventListener("click", async () => {
   engineStatus.textContent = "EXTRACTING...";
   const [tab] = await chrome.tabs.query({ active: true, currentWindow: true });
@@ -76,18 +85,32 @@ btnScrape.addEventListener("click", async () => {
     return;
   }
 
-  chrome.tabs.sendMessage(
-    tab.id,
-    { type: "SCRAPE_ACTIVE_CHAT" },
-    (response: { success: boolean; messages?: ChatMessage[]; error?: string } | undefined) => {
-      if (chrome.runtime.lastError || !response?.success || !response.messages) {
-        engineStatus.textContent = "ERR: DOM ADAPTER FAILED";
-        return;
+  chrome.tabs.sendMessage(tab.id, { type: "SCRAPE_ACTIVE_CHAT" }, async (response) => {
+    if (chrome.runtime.lastError) {
+      try {
+        await chrome.scripting.executeScript({
+          target: { tabId: tab.id! },
+          files: ["dist/content.js"]
+        });
+
+        setTimeout(() => {
+          chrome.tabs.sendMessage(tab.id!, { type: "SCRAPE_ACTIVE_CHAT" }, (retryResponse) => {
+            if (chrome.runtime.lastError) {
+              engineStatus.textContent = "ERR: REFRESH TAB";
+              return;
+            }
+            processScrapeResponse(retryResponse);
+          });
+        }, 300);
+      } catch (err: unknown) {
+        const errorMsg = err instanceof Error ? err.message : "ERR: UNSUPPORTED PAGE";
+        engineStatus.textContent = errorMsg;
       }
-      cachedMessages = response.messages;
-      renderCurrentState();
+      return;
     }
-  );
+
+    processScrapeResponse(response);
+  });
 });
 
 btnParseClipboard.addEventListener("click", () => {

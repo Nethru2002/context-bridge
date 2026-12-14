@@ -114,7 +114,7 @@
     }
     .targets {
       display: grid;
-      grid-template-columns: 1fr 1fr;
+      grid-template-columns: 1fr 1fr 1fr;
       gap: 6px;
       margin-top: 8px;
     }
@@ -123,9 +123,11 @@
       background: var(--surface);
       border: 1px solid var(--border);
       color: var(--text);
-      font-size: 11px;
+      font-size: 10px;
+      font-weight: 600;
       cursor: pointer;
       border-radius: 4px;
+      text-align: center;
     }
     .target-btn:hover {
       border-color: var(--accent);
@@ -167,6 +169,8 @@
       <button class="target-btn" data-url="https://claude.ai/new">Claude</button>
       <button class="target-btn" data-url="https://gemini.google.com/app">Gemini</button>
       <button class="target-btn" data-url="https://chat.deepseek.com">DeepSeek</button>
+      <button class="target-btn" data-url="https://grok.com">Grok</button>
+      <button class="target-btn" data-url="https://chat.mistral.ai">Mistral</button>
     </div>
   </div>
 

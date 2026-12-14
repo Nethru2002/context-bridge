@@ -15,7 +15,10 @@
     "*://chat.openai.com/*",
     "*://claude.ai/*",
     "*://gemini.google.com/*",
-    "*://chat.deepseek.com/*"
+    "*://chat.deepseek.com/*",
+    "*://*.grok.com/*",
+    "*://x.com/i/grok*",
+    "*://chat.mistral.ai/*"
   ],
   "background": {
     "service_worker": "dist/background.js"
@@ -27,7 +30,10 @@
         "*://chat.openai.com/*",
         "*://claude.ai/*",
         "*://gemini.google.com/*",
-        "*://chat.deepseek.com/*"
+        "*://chat.deepseek.com/*",
+        "*://*.grok.com/*",
+        "*://x.com/i/grok*",
+        "*://chat.mistral.ai/*"
       ],
       "js": ["dist/content.js"],
       "run_at": "document_idle"
