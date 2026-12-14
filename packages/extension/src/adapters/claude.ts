@@ -5,22 +5,79 @@ export class ClaudeAdapter implements PlatformAdapter {
     return url.includes("claude.ai");
   }
 
-  private async hydrateFullHistory(): Promise<void> {
-    const scrollContainer = 
-      document.querySelector(".overflow-y-auto, [data-testid='chat-scroll-container']") || 
-      document.documentElement;
+  private async fetchConversationFromApi(conversationId: string): Promise<ChatMessage[] | null> {
+    try {
+      const orgResponse = await fetch("/api/organizations", { credentials: "include" });
+      if (!orgResponse.ok) return null;
 
-    if (scrollContainer) {
-      scrollContainer.scrollTop = 0;
-      await new Promise((resolve) => setTimeout(resolve, 600));
-      scrollContainer.scrollTop = scrollContainer.scrollHeight;
-      await new Promise((resolve) => setTimeout(resolve, 300));
+      const orgs = await orgResponse.json();
+      if (!Array.isArray(orgs) || orgs.length === 0) return null;
+
+      const activeOrg = orgs.find((org: { capabilities?: string[] }) => 
+        org.capabilities && org.capabilities.includes("chat")
+      ) || orgs[0];
+
+      if (!activeOrg?.uuid) return null;
+
+      const conversationUrl = `/api/organizations/${activeOrg.uuid}/chat_conversations/${conversationId}?tree=True&rendering_mode=messages`;
+      const chatResponse = await fetch(conversationUrl, { credentials: "include" });
+      if (!chatResponse.ok) return null;
+
+      const data = await chatResponse.json();
+      const rawMessages = data.chat_messages;
+      if (!Array.isArray(rawMessages) || rawMessages.length === 0) return null;
+
+      const results: ChatMessage[] = [];
+
+      for (const item of rawMessages) {
+        const role: Role = (item.sender === "human" || item.sender === "user") ? "user" : "assistant";
+        let textContent = "";
+
+        if (typeof item.text === "string" && item.text.trim().length > 0) {
+          textContent = item.text;
+        } else if (Array.isArray(item.content)) {
+          textContent = item.content
+            .filter((block: { type?: string; text?: string }) => block.type === "text" && typeof block.text === "string")
+            .map((block: { text: string }) => block.text)
+            .join("\n\n");
+        }
+
+        const cleaned = textContent
+          .replace(/[\uE000-\uF8FF]/g, "")
+          .trim();
+
+        if (cleaned.length > 0) {
+          results.push({
+            id: item.uuid || crypto.randomUUID(),
+            role,
+            content: cleaned,
+            timestamp: item.created_at ? new Date(item.created_at).getTime() : Date.now()
+          });
+        }
+      }
+
+      return results.length > 0 ? results : null;
+    } catch {
+      return null;
     }
   }
 
-  public async extractMessages(): Promise<ChatMessage[]> {
-    await this.hydrateFullHistory();
+  private findScrollContainer(): HTMLElement {
+    const candidates = Array.from(
+      document.querySelectorAll("div.overflow-y-auto, [data-testid='chat-scroll-container'], main, div[class*='overflow-y-auto']")
+    );
 
+    for (const el of candidates) {
+      const html = el as HTMLElement;
+      if (html.scrollHeight > html.clientHeight + 80) {
+        return html;
+      }
+    }
+
+    return (document.scrollingElement || document.documentElement) as HTMLElement;
+  }
+
+  private extractVisibleSlice(): ChatMessage[] {
     const candidateSelectors = [
       "[data-testid='user-message']",
       "[data-testid='assistant-message']",
@@ -42,7 +99,7 @@ export class ClaudeAdapter implements PlatformAdapter {
       }
     }
 
-    const messages: ChatMessage[] = [];
+    const slice: ChatMessage[] = [];
 
     for (const el of processedNodes) {
       const isUser = 
@@ -63,7 +120,7 @@ export class ClaudeAdapter implements PlatformAdapter {
         .trim();
 
       if (cleaned.length > 0) {
-        messages.push({
+        slice.push({
           id: crypto.randomUUID(),
           role,
           content: cleaned,
@@ -72,7 +129,93 @@ export class ClaudeAdapter implements PlatformAdapter {
       }
     }
 
-    return messages;
+    return slice;
+  }
+
+  private mergeSlices(accumulated: ChatMessage[], incoming: ChatMessage[]): void {
+    if (accumulated.length === 0) {
+      accumulated.push(...incoming);
+      return;
+    }
+
+    let matchIndex = -1;
+
+    for (let i = 0; i < accumulated.length; i++) {
+      let isMatch = true;
+      for (let j = 0; j < incoming.length && (i + j) < accumulated.length; j++) {
+        if (
+          accumulated[i + j].role !== incoming[j].role ||
+          accumulated[i + j].content !== incoming[j].content
+        ) {
+          isMatch = false;
+          break;
+        }
+      }
+
+      if (isMatch && (accumulated.length - i) <= incoming.length) {
+        matchIndex = i;
+        break;
+      }
+    }
+
+    if (matchIndex !== -1) {
+      const overlapCount = accumulated.length - matchIndex;
+      accumulated.push(...incoming.slice(overlapCount));
+    } else {
+      accumulated.push(...incoming);
+    }
+  }
+
+  public async extractMessages(): Promise<ChatMessage[]> {
+    const chatMatch = window.location.pathname.match(/\/chat\/([a-f0-9\-]+)/i);
+    if (chatMatch && chatMatch[1]) {
+      const apiMessages = await this.fetchConversationFromApi(chatMatch[1]);
+      if (apiMessages && apiMessages.length > 0) {
+        return apiMessages;
+      }
+    }
+
+    const container = this.findScrollContainer();
+    const originalScrollTop = container.scrollTop;
+
+    container.scrollTop = 0;
+    await new Promise((resolve) => setTimeout(resolve, 400));
+
+    let prevHeight = 0;
+    let attempts = 0;
+    while (container.scrollTop === 0 && attempts < 5) {
+      if (container.scrollHeight === prevHeight) break;
+      prevHeight = container.scrollHeight;
+      container.scrollTop = 0;
+      await new Promise((resolve) => setTimeout(resolve, 250));
+      attempts++;
+    }
+
+    const accumulatedMessages: ChatMessage[] = [];
+    let lastPosition = -1;
+
+    while (true) {
+      const currentSlice = this.extractVisibleSlice();
+      this.mergeSlices(accumulatedMessages, currentSlice);
+
+      const isBottom = container.scrollTop + container.clientHeight >= container.scrollHeight - 10;
+      const isStuck = container.scrollTop === lastPosition;
+
+      if (isBottom || isStuck) {
+        break;
+      }
+
+      lastPosition = container.scrollTop;
+      container.scrollTop += Math.max(container.clientHeight * 0.75, 300);
+      await new Promise((resolve) => setTimeout(resolve, 150));
+    }
+
+    const finalSlice = this.extractVisibleSlice();
+    this.mergeSlices(accumulatedMessages, finalSlice);
+
+    container.scrollTop = originalScrollTop;
+
+    return accumulatedMessages;
   }
 
   public async injectPrompt(prompt: string): Promise<boolean> {
