@@ -5,6 +5,15 @@ export class GrokAdapter implements PlatformAdapter {
     return url.includes("grok.com") || url.includes("x.com/i/grok");
   }
 
+  private cleanMessageText(text: string): string {
+    return text
+      .trim()
+      .replace(/^[\s\u200B\uFEFF\u00A0]*(You|Grok)(?=[A-Z\s])/i, "")
+      .replace(/^[\s\u200B\uFEFF\u00A0]*(You|Grok)\b/i, "")
+      .replace(/\n{3,}/g, "\n\n")
+      .trim();
+  }
+
   private async hydrateFullHistory(): Promise<void> {
     const scrollContainer = 
       document.querySelector("main, div[class*='scroll'], [data-viewport]") || 
@@ -50,10 +59,18 @@ export class GrokAdapter implements PlatformAdapter {
       const role: Role = isUser ? "user" : "assistant";
 
       const clone = el.cloneNode(true) as HTMLElement;
-      clone.querySelectorAll("button, svg, [aria-hidden='true']").forEach((n) => n.remove());
 
-      const content = clone.innerText || clone.textContent || "";
-      const cleaned = content.trim();
+      clone.querySelectorAll("*").forEach((child) => {
+        const text = (child.textContent || "").trim();
+        if (text === "You" || text === "Grok") {
+          child.remove();
+        }
+      });
+
+      clone.querySelectorAll("button, svg, [aria-hidden='true'], [class*='avatar'], [class*='author'], [class*='header']").forEach((n) => n.remove());
+
+      const raw = clone.innerText || clone.textContent || "";
+      const cleaned = this.cleanMessageText(raw);
 
       if (cleaned.length > 0) {
         messages.push({

@@ -1,4 +1,5 @@
 import { HandoverContext, ChatMessage } from "./types.js";
+import { ConversationParser } from "./parser.js";
 
 export class HandoverPromptGenerator {
   public static generate(context: HandoverContext): string {
@@ -31,7 +32,8 @@ export class HandoverPromptGenerator {
       buffer.push("#### 4. IMMEDIATE PREVIOUS EXCHANGES");
       for (const msg of context.recentExchanges) {
         const actor = msg.role.toUpperCase();
-        buffer.push(`**[${actor}]**: ${msg.content.trim()}`);
+        const cleanContent = ConversationParser.sanitizeContent(msg.content);
+        buffer.push(`**[${actor}]**: ${cleanContent.trim()}`);
       }
       buffer.push("");
     }
@@ -51,9 +53,10 @@ export class HandoverPromptGenerator {
 
     for (const msg of messages) {
       const actor = msg.role.toUpperCase();
+      const cleanContent = ConversationParser.sanitizeContent(msg.content);
       buffer.push(`---`);
       buffer.push(`**[${actor}]**:`);
-      buffer.push(msg.content.trim());
+      buffer.push(cleanContent.trim());
       buffer.push("");
     }
 
@@ -63,7 +66,8 @@ export class HandoverPromptGenerator {
     if (lastMsg && lastMsg.role === "assistant") {
       buffer.push("All previous deliverables have been provided in full above. Acknowledge receipt of this transcript and stand by for the user's next prompt.");
     } else if (lastMsg && lastMsg.role === "user") {
-      buffer.push(`Execute the final pending user request above: "${lastMsg.content.trim()}"`);
+      const cleanLast = ConversationParser.sanitizeContent(lastMsg.content);
+      buffer.push(`Execute the final pending user request above: "${cleanLast.trim()}"`);
     } else {
       buffer.push("Acknowledge receipt of this transcript and await the next instruction.");
     }
