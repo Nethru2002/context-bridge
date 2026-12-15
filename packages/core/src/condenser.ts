@@ -60,11 +60,11 @@ export class ContextCondenser {
 
     if (firstUser) {
       const strippedText = firstUser.content
-        .replace(/\[(?:ATTACHED IMAGE|UPLOADED ATTACHMENT|IMAGE)[^\]]*\]/gi, "")
+        .replace(/\[(?:ATTACHED IMAGE|UPLOADED DOCUMENT|UPLOADED ATTACHMENT|IMAGE)[^\]]*\]/gi, "")
         .trim();
 
       if (strippedText.length < 40 && firstAssistant) {
-        const assistantLead = firstAssistant.content.split("\n")[0]?.trim() || "";
+        const assistantLead = firstAssistant.content.split("\n").find((l) => l.trim().length > 0)?.trim() || "";
         return TokenEstimator.truncate(`${firstUser.content.trim()} — Context: ${assistantLead}`, 220);
       }
 
@@ -120,6 +120,7 @@ export class ContextCondenser {
     const seen = new Set<string>();
     const unique: ExtractedCodeBlock[] = [];
     for (let i = blocks.length - 1; i >= 0; i--) {
+      if (blocks[i].code.includes("not supported on your current device")) continue;
       const hash = `${blocks[i].language}:${blocks[i].code.slice(0, 80)}`;
       if (!seen.has(hash)) {
         seen.add(hash);
@@ -137,7 +138,7 @@ export class ContextCondenser {
       const lines = msg.content.split("\n");
       for (const rawLine of lines) {
         const line = rawLine.trim();
-        if (!line) continue;
+        if (!line || line.startsWith("<")) continue;
 
         if (line.startsWith("### ") && line.length < 80) {
           extracted.push(`Topic Covered: ${line.replace(/^#+\s*/, "").trim()}`);

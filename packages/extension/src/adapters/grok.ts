@@ -60,6 +60,7 @@ export class GrokAdapter implements PlatformAdapter {
       const role: Role = isUser ? "user" : "assistant";
 
       const clone = el.cloneNode(true) as HTMLElement;
+      DomToMarkdownSerializer.preserveDocumentElements(clone, role);
 
       clone.querySelectorAll("*").forEach((child) => {
         const text = (child.textContent || "").trim();
@@ -68,7 +69,16 @@ export class GrokAdapter implements PlatformAdapter {
         }
       });
 
-      clone.querySelectorAll("button, svg, [aria-hidden='true'], [class*='avatar'], [class*='author'], [class*='header']").forEach((n) => n.remove());
+      clone.querySelectorAll(
+        "button, svg, [aria-hidden='true'], [class*='avatar'], [class*='author'], [class*='header'], [class*='code-header']"
+      ).forEach((n) => {
+        if (n.tagName === "BUTTON" && n.querySelector("img")) {
+          const img = n.querySelector("img");
+          if (img) n.replaceWith(img);
+          return;
+        }
+        n.remove();
+      });
 
       const raw = DomToMarkdownSerializer.serialize(clone);
       const cleaned = this.cleanMessageText(raw);

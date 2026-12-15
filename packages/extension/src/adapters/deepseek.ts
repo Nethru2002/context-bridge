@@ -57,7 +57,16 @@ export class DeepSeekAdapter implements PlatformAdapter {
       const results: ChatMessage[] = [];
 
       for (const item of rawMessages) {
+        const fileTokens: string[] = [];
+        if (Array.isArray(item.files)) {
+          for (const f of item.files) {
+            const name = f.file_name || f.name || "document";
+            fileTokens.push(`[UPLOADED DOCUMENT: "${name}"]`);
+          }
+        }
+
         if (Array.isArray(item.fragments) && item.fragments.length > 0) {
+          let addedFileToken = false;
           for (const frag of item.fragments) {
             const fragType = String(frag.type || "").toUpperCase();
             if (
@@ -67,7 +76,11 @@ export class DeepSeekAdapter implements PlatformAdapter {
               fragType.includes("ANSWER")
             ) {
               const role: Role = this.isUserRoleIdentifier(frag.type) ? "user" : "assistant";
-              const text = (frag.content || "").trim();
+              let text = (frag.content || "").trim();
+              if (role === "user" && !addedFileToken && fileTokens.length > 0) {
+                text = `${fileTokens.join("\n")}\n\n${text}`.trim();
+                addedFileToken = true;
+              }
               if (text.length > 0) {
                 results.push({
                   id: item.message_id ? `${item.message_id}-${frag.type}` : crypto.randomUUID(),
@@ -81,12 +94,16 @@ export class DeepSeekAdapter implements PlatformAdapter {
         } else {
           const isUser = this.isUserRoleIdentifier(item.role || item.sender || item.message_type || item.type);
           const role: Role = isUser ? "user" : "assistant";
-          const text = (item.content || item.text || "").trim();
-          if (text.length > 0) {
+          const rawText = (item.content || item.text || "").trim();
+          const combined = isUser && fileTokens.length > 0
+            ? `${fileTokens.join("\n")}\n\n${rawText}`.trim()
+            : rawText;
+
+          if (combined.length > 0) {
             results.push({
               id: item.message_id || crypto.randomUUID(),
               role,
-              content: text,
+              content: combined,
               timestamp: item.inserted_at ? new Date(item.inserted_at * 1000).getTime() : Date.now()
             });
           }
@@ -150,7 +167,17 @@ export class DeepSeekAdapter implements PlatformAdapter {
       const role: Role = isUser ? "user" : "assistant";
 
       const clone = el.cloneNode(true) as HTMLElement;
-      clone.querySelectorAll("button, svg, [aria-hidden='true'], [class*='feedback'], [class*='action'], [class*='ds-think'], details").forEach((n) => n.remove());
+      DomToMarkdownSerializer.preserveDocumentElements(clone, role);
+      clone.querySelectorAll(
+        "button, svg, [aria-hidden='true'], [class*='feedback'], [class*='action'], [class*='ds-think'], [class*='code-info'], [class*='md-code-block-banner'], details"
+      ).forEach((n) => {
+        if (n.tagName === "BUTTON" && n.querySelector("img")) {
+          const img = n.querySelector("img");
+          if (img) n.replaceWith(img);
+          return;
+        }
+        n.remove();
+      });
 
       const content = DomToMarkdownSerializer.serialize(clone);
 

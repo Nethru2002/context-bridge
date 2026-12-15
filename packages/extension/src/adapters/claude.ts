@@ -6,6 +6,14 @@ export class ClaudeAdapter implements PlatformAdapter {
     return url.includes("claude.ai");
   }
 
+  private stripClaudeArtifacts(text: string): string {
+    return text
+      .replace(/This block is not supported on your current device yet\./gi, "")
+      .replace(/[\uE000-\uF8FF]/g, "")
+      .replace(/\n{3,}/g, "\n\n")
+      .trim();
+  }
+
   private async fetchConversationFromApi(conversationId: string): Promise<ChatMessage[] | null> {
     try {
       const orgResponse = await fetch("/api/organizations", { credentials: "include" });
@@ -32,25 +40,71 @@ export class ClaudeAdapter implements PlatformAdapter {
 
       for (const item of rawMessages) {
         const role: Role = (item.sender === "human" || item.sender === "user") ? "user" : "assistant";
-        let textContent = "";
+        const documentTokens: string[] = [];
 
-        if (typeof item.text === "string" && item.text.trim().length > 0) {
-          textContent = item.text;
-        } else if (Array.isArray(item.content)) {
-          textContent = item.content
-            .map((block: any) => {
-              if (block.type === "text" && typeof block.text === "string") return block.text;
-              if (block.type === "image") return `\n[UPLOADED IMAGE (${block.source?.media_type || "image"})]\n`;
-              if (block.type === "document") return `\n[ATTACHED DOCUMENT: "${block.title || "document"}"]\n`;
-              return "";
-            })
-            .filter((t: string) => t.length > 0)
-            .join("\n\n");
+        if (Array.isArray(item.attachments)) {
+          for (const att of item.attachments) {
+            const name = att.file_name || "attachment";
+            const type = att.file_type || "file";
+            const extracted = typeof att.extracted_content === "string" ? att.extracted_content.trim() : "";
+            if (extracted.length > 0 && extracted.length <= 1500) {
+              documentTokens.push(`[UPLOADED DOCUMENT: "${name}" (${type})]\n\`\`\`\n${extracted}\n\`\`\``);
+            } else {
+              documentTokens.push(`[UPLOADED DOCUMENT: "${name}" (${type})]`);
+            }
+          }
         }
 
-        const cleaned = textContent
-          .replace(/[\uE000-\uF8FF]/g, "")
-          .trim();
+        if (Array.isArray(item.files)) {
+          for (const f of item.files) {
+            const name = f.file_name || "file";
+            if (!documentTokens.some((d) => d.includes(name))) {
+              const label = role === "user" ? "UPLOADED DOCUMENT" : "RECEIVED DOCUMENT";
+              documentTokens.push(`[${label}: "${name}" (${f.file_type || "file"})]`);
+            }
+          }
+        }
+
+        let textContent = "";
+
+        if (Array.isArray(item.content) && item.content.length > 0) {
+          textContent = item.content
+            .map((block: any) => {
+              if (block.type === "text" && typeof block.text === "string") {
+                return this.stripClaudeArtifacts(block.text);
+              }
+              if (block.type === "tool_use" && block.name === "artifacts" && block.input?.content) {
+                const title = block.input.title || "Artifact";
+                const lang = block.input.language || "";
+                return `\n[RECEIVED DOCUMENT ARTIFACT: "${title}"]\n\`\`\`${lang}\n${block.input.content}\n\`\`\`\n`;
+              }
+              if (block.type === "tool_use" && (block.name === "create_file" || block.name === "present_files" || block.name === "str_replace")) {
+                const path = block.input?.path || block.input?.filepaths?.join(", ") || "generated_document";
+                const content = typeof block.input?.file_text === "string" ? block.input.file_text : "";
+                if (content.length > 0 && content.length <= 2000) {
+                  return `\n[RECEIVED DOCUMENT: "${path}"]\n\`\`\`\n${content}\n\`\`\`\n`;
+                }
+                return `\n[RECEIVED DOCUMENT: "${path}"]\n`;
+              }
+              if (block.type === "image") {
+                return `\n[UPLOADED IMAGE (${block.source?.media_type || "image"})]\n`;
+              }
+              if (block.type === "document") {
+                return `\n[UPLOADED DOCUMENT: "${block.title || "document"}"]\n`;
+              }
+              return "";
+            })
+            .filter((t: string) => t.trim().length > 0)
+            .join("\n\n");
+        } else if (typeof item.text === "string" && item.text.trim().length > 0) {
+          textContent = this.stripClaudeArtifacts(item.text);
+        }
+
+        const combined = [...documentTokens, textContent]
+          .filter((s) => s.trim().length > 0)
+          .join("\n\n");
+
+        const cleaned = this.stripClaudeArtifacts(combined);
 
         if (cleaned.length > 0) {
           results.push({
@@ -117,12 +171,14 @@ export class ClaudeAdapter implements PlatformAdapter {
       const role: Role = isUser ? "user" : "assistant";
       
       const clone = el.cloneNode(true) as HTMLElement;
+      DomToMarkdownSerializer.preserveDocumentElements(clone, role);
       clone.querySelectorAll("button, svg, [aria-hidden='true'], .text-text-500, [class*='FeedbackButtons']").forEach((n) => n.remove());
 
-      const content = DomToMarkdownSerializer.serialize(clone)
-        .replace(/Claude responded:\s*/gi, "")
-        .replace(/\d+\s*(hours?|minutes?|days?)\s*ago.*$/gm, "")
-        .trim();
+      const content = this.stripClaudeArtifacts(
+        DomToMarkdownSerializer.serialize(clone)
+          .replace(/Claude responded:\s*/gi, "")
+          .replace(/\d+\s*(hours?|minutes?|days?)\s*ago.*$/gm, "")
+      );
 
       if (content.length > 0) {
         slice.push({

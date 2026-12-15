@@ -50,7 +50,15 @@ export class MistralAdapter implements PlatformAdapter {
       const role: Role = isUser ? "user" : "assistant";
 
       const clone = el.cloneNode(true) as HTMLElement;
-      clone.querySelectorAll("button, svg, [aria-hidden='true']").forEach((n) => n.remove());
+      DomToMarkdownSerializer.preserveDocumentElements(clone, role);
+      clone.querySelectorAll("button, svg, [aria-hidden='true'], [class*='code-header']").forEach((n) => {
+        if (n.tagName === "BUTTON" && n.querySelector("img")) {
+          const img = n.querySelector("img");
+          if (img) n.replaceWith(img);
+          return;
+        }
+        n.remove();
+      });
 
       const content = DomToMarkdownSerializer.serialize(clone);
 

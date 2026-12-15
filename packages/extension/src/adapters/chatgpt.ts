@@ -8,8 +8,17 @@ export class ChatGPTAdapter implements PlatformAdapter {
 
   private cleanMessageText(text: string): string {
     return text
+      .replace(/\{@body[^\}]*\}/g, "")
+      .replace(/<AsyncImage[^>]*query="([^"]*)"[^>]*\/>/gi, "\n[IMAGE: $1]\n")
+      .replace(/<AsyncImageGroup[^>]*query=\{?(\[[^\]]*\])\}?[^>]*\/>/gi, "\n[IMAGE GROUP: $1]\n")
+      .replace(/<Link[^>]*url="([^"]*)"[^>]*title="([^"]*)"[^>]*\/>/gi, "[$2]($1)")
+      .replace(/<Link[^>]*title="([^"]*)"[^>]*\/>/gi, "[$1]")
+      .replace(/<Cite[^>]*\/>/gi, "")
+      .replace(/<divider[^>]*\/>/gi, "\n---\n")
+      .replace(/<\/?(?:box|row|text|title|badge|radio-group|radio|button)[^>]*>/gi, "")
       .replace(/\bChatGPT said:\s*/gi, "")
       .replace(/\bYou said:\s*/gi, "")
+      .replace(/^[ \t]+/gm, "")
       .replace(/\n{3,}/g, "\n\n")
       .trim();
   }
@@ -58,6 +67,15 @@ export class ChatGPTAdapter implements PlatformAdapter {
         }
 
         const role: Role = authorRole === "user" ? "user" : "assistant";
+        const attachments = Array.isArray(msg.metadata?.attachments) ? msg.metadata.attachments : [];
+        const attachmentHeaders: string[] = [];
+
+        for (const att of attachments) {
+          const name = att.name || "document";
+          const mime = att.mimeType || att.mime_type || "file";
+          attachmentHeaders.push(`[UPLOADED DOCUMENT: "${name}" (${mime})]`);
+        }
+
         const parts = msg.content?.parts;
         let textContent = "";
 
@@ -76,7 +94,11 @@ export class ChatGPTAdapter implements PlatformAdapter {
           textContent = msg.content.text;
         }
 
-        const cleaned = this.cleanMessageText(textContent);
+        const combined = [...attachmentHeaders, textContent]
+          .filter((s) => s.trim().length > 0)
+          .join("\n\n");
+
+        const cleaned = this.cleanMessageText(combined);
         if (cleaned.length > 0) {
           results.push({
             id: msg.id || crypto.randomUUID(),
@@ -106,6 +128,7 @@ export class ChatGPTAdapter implements PlatformAdapter {
         const role: Role = roleAttr === "user" ? "user" : "assistant";
 
         const clone = node.cloneNode(true) as HTMLElement;
+        DomToMarkdownSerializer.preserveDocumentElements(clone, role);
         clone.querySelectorAll("button, svg, [data-testid*='citation'], .sr-only").forEach((el) => el.remove());
 
         const target = role === "user"
@@ -134,6 +157,7 @@ export class ChatGPTAdapter implements PlatformAdapter {
       const role: Role = isAssistant ? "assistant" : "user";
 
       const clone = article.cloneNode(true) as HTMLElement;
+      DomToMarkdownSerializer.preserveDocumentElements(clone, role);
       clone.querySelectorAll("button, svg, [data-testid*='citation'], .sr-only").forEach((el) => el.remove());
 
       const target = isAssistant

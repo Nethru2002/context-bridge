@@ -19,6 +19,18 @@ export class GeminiAdapter implements PlatformAdapter {
     }
   }
 
+  private deduplicateTruncatedPreview(text: string): string {
+    const ellipsisIdx = text.indexOf("…");
+    if (ellipsisIdx > 20 && ellipsisIdx < 200) {
+      const prefix = text.slice(0, ellipsisIdx).trim();
+      const rest = text.slice(ellipsisIdx + 1).trim();
+      if (rest.startsWith(prefix.slice(0, 20))) {
+        return rest;
+      }
+    }
+    return text;
+  }
+
   public async extractMessages(): Promise<ChatMessage[]> {
     await this.hydrateFullHistory();
 
@@ -55,14 +67,21 @@ export class GeminiAdapter implements PlatformAdapter {
       const role: Role = isUser ? "user" : "assistant";
 
       const clone = el.cloneNode(true) as HTMLElement;
-      clone.querySelectorAll("button, svg, [aria-hidden='true'], mat-icon, .source-chips, sources-list, .user-query-header, .model-response-header").forEach((n) => n.remove());
+      DomToMarkdownSerializer.preserveDocumentElements(clone, role);
+      clone.querySelectorAll(
+        "button, svg, [aria-hidden='true'], mat-icon, .source-chips, sources-list, .user-query-header, .model-response-header, .code-block-decoration, .header-block"
+      ).forEach((n) => n.remove());
 
-      const content = DomToMarkdownSerializer.serialize(clone)
+      let content = DomToMarkdownSerializer.serialize(clone)
         .replace(/^You said\s*/gi, "")
         .replace(/^Gemini said\s*/gi, "")
         .replace(/\bYou said\b\s*/gi, "")
         .replace(/\bGemini said\b\s*/gi, "")
         .trim();
+
+      if (role === "user") {
+        content = this.deduplicateTruncatedPreview(content);
+      }
 
       if (content.length > 0) {
         messages.push({
