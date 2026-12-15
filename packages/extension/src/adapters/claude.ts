@@ -1,4 +1,5 @@
 import { PlatformAdapter, ChatMessage, Role } from "./base.js";
+import { DomToMarkdownSerializer } from "../../../core/src/serializer.js";
 
 export class ClaudeAdapter implements PlatformAdapter {
   public isCompatible(url: string): boolean {
@@ -37,8 +38,13 @@ export class ClaudeAdapter implements PlatformAdapter {
           textContent = item.text;
         } else if (Array.isArray(item.content)) {
           textContent = item.content
-            .filter((block: { type?: string; text?: string }) => block.type === "text" && typeof block.text === "string")
-            .map((block: { text: string }) => block.text)
+            .map((block: any) => {
+              if (block.type === "text" && typeof block.text === "string") return block.text;
+              if (block.type === "image") return `\n[UPLOADED IMAGE (${block.source?.media_type || "image"})]\n`;
+              if (block.type === "document") return `\n[ATTACHED DOCUMENT: "${block.title || "document"}"]\n`;
+              return "";
+            })
+            .filter((t: string) => t.length > 0)
             .join("\n\n");
         }
 
@@ -113,17 +119,16 @@ export class ClaudeAdapter implements PlatformAdapter {
       const clone = el.cloneNode(true) as HTMLElement;
       clone.querySelectorAll("button, svg, [aria-hidden='true'], .text-text-500, [class*='FeedbackButtons']").forEach((n) => n.remove());
 
-      const content = clone.innerText || clone.textContent || "";
-      const cleaned = content
+      const content = DomToMarkdownSerializer.serialize(clone)
         .replace(/Claude responded:\s*/gi, "")
         .replace(/\d+\s*(hours?|minutes?|days?)\s*ago.*$/gm, "")
         .trim();
 
-      if (cleaned.length > 0) {
+      if (content.length > 0) {
         slice.push({
           id: crypto.randomUUID(),
           role,
-          content: cleaned,
+          content,
           timestamp: Date.now()
         });
       }

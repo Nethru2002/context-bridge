@@ -15,10 +15,12 @@ export class ContextCondenser {
   }
 
   public condense(messages: ChatMessage[]): HandoverContext {
-    const cleanedMessages = messages.map((m) => ({
-      ...m,
-      content: ConversationParser.sanitizeContent(m.content)
-    })).filter((m) => m.content.length > 0);
+    const cleanedMessages = messages
+      .map((m) => ({
+        ...m,
+        content: ConversationParser.sanitizeContent(m.content)
+      }))
+      .filter((m) => m.content.length > 0);
 
     if (cleanedMessages.length === 0) {
       return {
@@ -30,7 +32,7 @@ export class ContextCondenser {
       };
     }
 
-    const primaryObjective = this.deriveObjectiveFromContent(cleanedMessages);
+    const primaryObjective = this.deriveObjective(cleanedMessages);
     const allCodeBlocks: ExtractedCodeBlock[] = [];
     for (const msg of cleanedMessages) {
       const blocks = ConversationParser.extractCodeBlocks(msg.content);
@@ -38,32 +40,42 @@ export class ContextCondenser {
     }
 
     const uniqueCodeBlocks = this.deduplicateCodeBlocks(allCodeBlocks);
-    const decisions = this.extractDecisionsAndDeliverables(cleanedMessages);
-    const compactedExchanges = this.compactExchanges(cleanedMessages.slice(-this.config.recentTurnsToKeep));
+    const keyFactsAndConstraints = this.extractDynamicFactsAndConstraints(cleanedMessages);
+    const recentSlice = cleanedMessages.slice(-this.config.recentTurnsToKeep);
+    const compactedExchanges = this.compactExchanges(recentSlice, cleanedMessages.length);
     const pendingNextStep = this.determinePendingAction(cleanedMessages);
 
     return {
       primaryObjective,
-      constraintsAndDecisions: decisions,
+      constraintsAndDecisions: keyFactsAndConstraints,
       activeArtifacts: uniqueCodeBlocks.slice(-2),
       recentExchanges: compactedExchanges,
       pendingNextStep
     };
   }
 
-  private deriveObjectiveFromContent(messages: ChatMessage[]): string {
-    const fullText = messages.map((m) => m.content).join(" ");
-    
-    if (/modern warfare|call of duty|makarov|gaming/i.test(fullText)) {
-      return "Creating YouTube & Social Media marketing assets (captions, descriptions, tags) for Call of Duty: Modern Warfare 4 campaign gameplay.";
-    }
-
+  private deriveObjective(messages: ChatMessage[]): string {
     const firstUser = messages.find((m) => m.role === "user");
-    if (firstUser && firstUser.content.length > 15) {
-      return TokenEstimator.truncate(firstUser.content, 200);
+    const firstAssistant = messages.find((m) => m.role === "assistant");
+
+    if (firstUser) {
+      const strippedText = firstUser.content
+        .replace(/\[(?:ATTACHED IMAGE|UPLOADED ATTACHMENT|IMAGE)[^\]]*\]/gi, "")
+        .trim();
+
+      if (strippedText.length < 40 && firstAssistant) {
+        const assistantLead = firstAssistant.content.split("\n")[0]?.trim() || "";
+        return TokenEstimator.truncate(`${firstUser.content.trim()} — Context: ${assistantLead}`, 220);
+      }
+
+      return TokenEstimator.truncate(firstUser.content, 220);
     }
 
-    return "Continue previous project execution.";
+    if (firstAssistant) {
+      return TokenEstimator.truncate(firstAssistant.content.split("\n")[0] || "Continue session.", 200);
+    }
+
+    return "Continue previous session.";
   }
 
   private determinePendingAction(messages: ChatMessage[]): string {
@@ -74,19 +86,30 @@ export class ContextCondenser {
     }
 
     if (lastMessage.role === "assistant") {
-      return "All previous deliverables have been provided. Acknowledge this project state and stand by for the user's next prompt.";
+      return "All previous responses have been delivered. Acknowledge this context state and stand by for the user's next prompt.";
     }
 
-    return TokenEstimator.truncate(lastMessage.content, 200);
+    return TokenEstimator.truncate(lastMessage.content, 250);
   }
 
-  private compactExchanges(messages: ChatMessage[]): ChatMessage[] {
+  private compactExchanges(messages: ChatMessage[], totalHistoryLength: number): ChatMessage[] {
+    const charLimitPerTurn = totalHistoryLength <= 4 ? 1400 : 300;
+
     return messages.map((m) => {
-      if (m.role === "assistant" && m.content.length > 250) {
-        const preview = m.content.slice(0, 180).replace(/\n/g, " ").trim();
+      if (m.role === "assistant" && m.content.length > charLimitPerTurn) {
+        let preview = m.content.slice(0, charLimitPerTurn);
+        const lastNewline = preview.lastIndexOf("\n");
+        const lastSpace = preview.lastIndexOf(" ");
+
+        if (lastNewline > charLimitPerTurn * 0.75) {
+          preview = preview.slice(0, lastNewline);
+        } else if (lastSpace > charLimitPerTurn * 0.75) {
+          preview = preview.slice(0, lastSpace);
+        }
+
         return {
           ...m,
-          content: `${preview}... [DELIVERED - Detailed body omitted for token efficiency]`
+          content: `${preview.trim()}\n... [TRUNCATED - Switch to Full Transcript mode for complete body]`
         };
       }
       return m;
@@ -106,20 +129,33 @@ export class ContextCondenser {
     return unique;
   }
 
-  private extractDecisionsAndDeliverables(messages: ChatMessage[]): string[] {
-    const items: string[] = [];
-    
+  private extractDynamicFactsAndConstraints(messages: ChatMessage[]): string[] {
+    const extracted: string[] = [];
+    const constraintRegex = /\b(do not|don't|never|avoid|without|must be|strictly|under \d+|only use|decided to|agreed on|selected|recommendation:)\b/i;
+
     for (const msg of messages) {
-      if (msg.role === "assistant") {
-        if (/Facebook captions/i.test(msg.content)) items.push("Completed: Facebook promotional captions.");
-        if (/titles for the/i.test(msg.content)) items.push("Completed: YouTube & Shorts video titles list.");
-        if (/description/i.test(msg.content)) items.push("Completed: Full YouTube video description with gear specs.");
-        if (/characters.*limit|tags/i.test(msg.content)) items.push("Completed: Target tags list within character limit.");
+      const lines = msg.content.split("\n");
+      for (const rawLine of lines) {
+        const line = rawLine.trim();
+        if (!line) continue;
+
+        if (line.startsWith("### ") && line.length < 80) {
+          extracted.push(`Topic Covered: ${line.replace(/^#+\s*/, "").trim()}`);
+          continue;
+        }
+
+        if (constraintRegex.test(line)) {
+          const clean = line
+            .replace(/^(\d+\.|\-|\*)\s+/, "")
+            .replace(/\*\*/g, "")
+            .trim();
+          if (clean.length > 12 && clean.length < 180) {
+            extracted.push(clean);
+          }
+        }
       }
-      if (/no em dashes/i.test(msg.content)) items.push("Constraint: Do not use em dashes in generated copy.");
-      if (/under 500/i.test(msg.content)) items.push("Constraint: Keep tags strictly under 500 characters.");
     }
 
-    return Array.from(new Set(items));
+    return Array.from(new Set(extracted)).slice(0, 8);
   }
 }

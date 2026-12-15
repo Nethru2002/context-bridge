@@ -1,4 +1,5 @@
 import { PlatformAdapter, ChatMessage, Role } from "./base.js";
+import { DomToMarkdownSerializer } from "../../../core/src/serializer.js";
 
 export class GrokAdapter implements PlatformAdapter {
   public isCompatible(url: string): boolean {
@@ -69,7 +70,7 @@ export class GrokAdapter implements PlatformAdapter {
 
       clone.querySelectorAll("button, svg, [aria-hidden='true'], [class*='avatar'], [class*='author'], [class*='header']").forEach((n) => n.remove());
 
-      const raw = clone.innerText || clone.textContent || "";
+      const raw = DomToMarkdownSerializer.serialize(clone);
       const cleaned = this.cleanMessageText(raw);
 
       if (cleaned.length > 0) {

@@ -1,4 +1,5 @@
 import { PlatformAdapter, ChatMessage, Role } from "./base.js";
+import { DomToMarkdownSerializer } from "../../../core/src/serializer.js";
 
 export class DeepSeekAdapter implements PlatformAdapter {
   public isCompatible(url: string): boolean {
@@ -151,8 +152,7 @@ export class DeepSeekAdapter implements PlatformAdapter {
       const clone = el.cloneNode(true) as HTMLElement;
       clone.querySelectorAll("button, svg, [aria-hidden='true'], [class*='feedback'], [class*='action'], [class*='ds-think'], details").forEach((n) => n.remove());
 
-      const textContainer = clone.querySelector("[class*='text-content'], .markdown-body, .markdown, .ds-markdown") || clone;
-      const content = (textContainer.textContent || "").trim();
+      const content = DomToMarkdownSerializer.serialize(clone);
 
       if (content.length > 0) {
         slice.push({

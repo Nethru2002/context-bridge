@@ -1,4 +1,5 @@
 import { PlatformAdapter, ChatMessage, Role } from "./base.js";
+import { DomToMarkdownSerializer } from "../../../core/src/serializer.js";
 
 export class ChatGPTAdapter implements PlatformAdapter {
   public isCompatible(url: string): boolean {
@@ -62,7 +63,14 @@ export class ChatGPTAdapter implements PlatformAdapter {
 
         if (Array.isArray(parts)) {
           textContent = parts
-            .filter((part: unknown) => typeof part === "string")
+            .map((part: any) => {
+              if (typeof part === "string") return part;
+              if (part?.content_type === "image_asset_pointer") {
+                return `[ATTACHED IMAGE: ${part.asset_pointer || "image"}]`;
+              }
+              return "";
+            })
+            .filter((t: string) => t.length > 0)
             .join("\n\n");
         } else if (typeof msg.content?.text === "string") {
           textContent = msg.content.text;
@@ -100,7 +108,11 @@ export class ChatGPTAdapter implements PlatformAdapter {
         const clone = node.cloneNode(true) as HTMLElement;
         clone.querySelectorAll("button, svg, [data-testid*='citation'], .sr-only").forEach((el) => el.remove());
 
-        const text = clone.innerText || clone.textContent || "";
+        const target = role === "user"
+          ? (clone.querySelector(".whitespace-pre-wrap, [class*='whitespace-pre-wrap']") || clone)
+          : (clone.querySelector(".markdown, [class*='markdown'], div.prose") || clone);
+
+        const text = DomToMarkdownSerializer.serialize(target as HTMLElement);
         const cleaned = this.cleanMessageText(text);
 
         if (cleaned.length > 0) {
@@ -124,7 +136,11 @@ export class ChatGPTAdapter implements PlatformAdapter {
       const clone = article.cloneNode(true) as HTMLElement;
       clone.querySelectorAll("button, svg, [data-testid*='citation'], .sr-only").forEach((el) => el.remove());
 
-      const text = clone.innerText || clone.textContent || "";
+      const target = isAssistant
+        ? (clone.querySelector(".markdown, [class*='markdown'], div.prose") || clone)
+        : (clone.querySelector(".whitespace-pre-wrap, [data-user-message-bubble]") || clone);
+
+      const text = DomToMarkdownSerializer.serialize(target as HTMLElement);
       const cleaned = this.cleanMessageText(text);
 
       if (cleaned.length > 0) {

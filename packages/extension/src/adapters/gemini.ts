@@ -1,4 +1,5 @@
 import { PlatformAdapter, ChatMessage, Role } from "./base.js";
+import { DomToMarkdownSerializer } from "../../../core/src/serializer.js";
 
 export class GeminiAdapter implements PlatformAdapter {
   public isCompatible(url: string): boolean {
@@ -56,19 +57,18 @@ export class GeminiAdapter implements PlatformAdapter {
       const clone = el.cloneNode(true) as HTMLElement;
       clone.querySelectorAll("button, svg, [aria-hidden='true'], mat-icon, .source-chips, sources-list, .user-query-header, .model-response-header").forEach((n) => n.remove());
 
-      const content = clone.innerText || clone.textContent || "";
-      const cleaned = content
+      const content = DomToMarkdownSerializer.serialize(clone)
         .replace(/^You said\s*/gi, "")
         .replace(/^Gemini said\s*/gi, "")
         .replace(/\bYou said\b\s*/gi, "")
         .replace(/\bGemini said\b\s*/gi, "")
         .trim();
 
-      if (cleaned.length > 0) {
+      if (content.length > 0) {
         messages.push({
           id: crypto.randomUUID(),
           role,
-          content: cleaned,
+          content,
           timestamp: Date.now()
         });
       }

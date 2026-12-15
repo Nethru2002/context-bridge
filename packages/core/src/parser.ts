@@ -7,8 +7,7 @@ export class ConversationParser {
   public static sanitizeContent(text: string): string {
     return text
       .trim()
-      .replace(/^[\s\u200B\uFEFF\u00A0]*(You|Grok)(?=[A-Z\s])/gim, "")
-      .replace(/^[\s\u200B\uFEFF\u00A0]*(You|Grok)\b/gim, "")
+      .replace(/^[\s\u200B\uFEFF\u00A0]*(You|Grok)(?=[A-Z])/gm, "")
       .replace(/\b(Gemini said|You said|ChatGPT said|Claude responded:?)\b\s*/gi, "")
       .replace(/[\uE000-\uF8FF]/g, "")
       .replace(/\d+\s*(hours?|minutes?|days?|seconds?)\s*ago.*$/gim, "")

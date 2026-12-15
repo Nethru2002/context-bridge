@@ -14,6 +14,13 @@ export class TokenEstimator {
     }
     const ratio = maxTokens / estimated;
     const targetLength = Math.floor(text.length * ratio);
-    return text.slice(0, targetLength) + "\n...[TRUNCATED]";
+    let slice = text.slice(0, targetLength);
+    const lastSpace = slice.lastIndexOf(" ");
+
+    if (lastSpace > targetLength * 0.8) {
+      slice = slice.slice(0, lastSpace);
+    }
+
+    return slice.trim() + "... [TRUNCATED]";
   }
 }

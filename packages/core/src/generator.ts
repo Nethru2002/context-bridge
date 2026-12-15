@@ -6,14 +6,14 @@ export class HandoverPromptGenerator {
     const buffer: string[] = [];
 
     buffer.push("### SESSION HANDOVER PROTOCOL (MIGRATED CONTEXT)");
-    buffer.push("You are continuing a technical session from a depleted environment. Analyze the operational state below and resume execution immediately without welcoming remarks.\n");
+    buffer.push("You are continuing an active session from a depleted environment. Analyze the operational state below and resume execution immediately without welcoming remarks.\n");
 
     buffer.push("#### 1. PRIMARY OBJECTIVE");
     buffer.push(context.primaryObjective.trim());
     buffer.push("");
 
     if (context.constraintsAndDecisions.length > 0) {
-      buffer.push("#### 2. ARCHITECTURAL DECISIONS & CONSTRAINTS");
+      buffer.push("#### 2. KEY CONTEXT, DELIVERABLES & CONSTRAINTS");
       for (const item of context.constraintsAndDecisions) {
         buffer.push(`- ${item}`);
       }

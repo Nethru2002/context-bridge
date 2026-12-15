@@ -1,4 +1,5 @@
 import { PlatformAdapter, ChatMessage, Role } from "./base.js";
+import { DomToMarkdownSerializer } from "../../../core/src/serializer.js";
 
 export class MistralAdapter implements PlatformAdapter {
   public isCompatible(url: string): boolean {
@@ -51,14 +52,13 @@ export class MistralAdapter implements PlatformAdapter {
       const clone = el.cloneNode(true) as HTMLElement;
       clone.querySelectorAll("button, svg, [aria-hidden='true']").forEach((n) => n.remove());
 
-      const content = clone.innerText || clone.textContent || "";
-      const cleaned = content.trim();
+      const content = DomToMarkdownSerializer.serialize(clone);
 
-      if (cleaned.length > 0) {
+      if (content.length > 0) {
         messages.push({
           id: crypto.randomUUID(),
           role,
-          content: cleaned,
+          content,
           timestamp: Date.now()
         });
       }
